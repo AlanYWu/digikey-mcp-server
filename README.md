@@ -1,0 +1,103 @@
+# digikey-mcp-server
+
+A standard [MCP](https://modelcontextprotocol.io) server for searching DigiKey's electronic component catalog: product search, full specs/datasheets, pricing and stock, and batch BOM (bill-of-materials) lookups. Works with any MCP client — Claude Code, Claude Desktop, Codex CLI — over stdio.
+
+## What it does
+
+- `search_products` — keyword or part-number search across DigiKey's catalog.
+- `get_product_details` — full spec sheet for one part: parameters, datasheet URL, price breaks, stock by package type.
+- `get_bom_pricing_and_stock` — batch price/stock lookup for a list of part numbers (for BOM checking).
+- `check_auth_status` — diagnostic tool: are credentials set, and does a token fetch currently succeed?
+
+DigiKey's Product Information API v4 has **no native batch endpoint**. `get_bom_pricing_and_stock` loops one API call per part number, respecting DigiKey's rate limit (120 requests/minute, 1,000/day) and reporting how much of that daily quota it used.
+
+## Prerequisites: a DigiKey developer app
+
+You need a DigiKey API Client ID/Secret before this server can make live calls.
+
+1. Create or join an Organization at [developer.digikey.com/teams](https://developer.digikey.com/teams).
+2. Create a **Sandbox** app for the "Product Information V4" product — this is instant and self-service, and is the recommended way to develop/test (sandbox data is structurally correct but not real pricing/stock).
+3. When ready for real data, create a **Production** app for the same product from your Organization's Production Apps page. Approval isn't instant, so budget time for review before switching over.
+4. Copy the Client ID and Client Secret from the app page.
+
+## Install
+
+```bash
+git clone https://github.com/AlanYWu/digikey-mcp-server.git
+cd digikey-mcp-server
+uv sync
+cp env.example .env   # then fill in DIGIKEY_CLIENT_ID / DIGIKEY_CLIENT_SECRET
+```
+
+## Configuration
+
+Set these in `.env` (or your MCP client's env config):
+
+| Variable | Default | Notes |
+|---|---|---|
+| `DIGIKEY_CLIENT_ID` | — | required |
+| `DIGIKEY_CLIENT_SECRET` | — | required |
+| `DIGIKEY_ENV` | `sandbox` | `sandbox` or `production` |
+| `DIGIKEY_LOCALE_SITE` | `US` | |
+| `DIGIKEY_LOCALE_LANGUAGE` | `en` | |
+| `DIGIKEY_LOCALE_CURRENCY` | `USD` | |
+
+## Register with an MCP client
+
+### Claude Code
+
+```bash
+claude mcp add --transport stdio digikey --env-file .env -- uv run --directory /path/to/digikey-mcp-server digikey-mcp-server
+```
+
+### Claude Desktop
+
+Add to `claude_desktop_config.json` (macOS: `~/Library/Application Support/Claude/claude_desktop_config.json`):
+
+```json
+{
+  "mcpServers": {
+    "digikey": {
+      "command": "uv",
+      "args": ["run", "--directory", "/path/to/digikey-mcp-server", "digikey-mcp-server"],
+      "env": {
+        "DIGIKEY_CLIENT_ID": "...",
+        "DIGIKEY_CLIENT_SECRET": "...",
+        "DIGIKEY_ENV": "sandbox"
+      }
+    }
+  }
+}
+```
+
+### Codex CLI
+
+Add to `~/.codex/config.toml`:
+
+```toml
+[mcp_servers.digikey]
+command = "uv"
+args = ["run", "--directory", "/path/to/digikey-mcp-server", "digikey-mcp-server"]
+env = { DIGIKEY_CLIENT_ID = "...", DIGIKEY_CLIENT_SECRET = "...", DIGIKEY_ENV = "sandbox" }
+```
+
+## Rate limits
+
+DigiKey's Product Information API allows **120 requests/minute** and **1,000 requests/day**. `get_bom_pricing_and_stock` defaults to the lighter pricing-only endpoint (vs. full product details) to conserve quota, and reports `requests_used` plus a warning if a run consumes a large share of the daily limit. A single large BOM (500+ lines) run more than once a day can exceed the quota — this is a DigiKey-side limit, not something the client can work around beyond backoff and caching.
+
+## Troubleshooting
+
+- **401 Unauthorized** — Client ID/Secret missing or invalid; run `check_auth_status`.
+- **403 Forbidden** — your app isn't entitled to the "Product Information" product; check the app's product list in the developer portal.
+- **429 Too Many Requests** — rate limit hit; the client backs off using the `Retry-After` header automatically, but sustained high volume will still exhaust the daily quota.
+
+## Development
+
+```bash
+uv run pytest                                  # unit tests, fully mocked, no network calls
+uv run mcp dev src/digikey_mcp/server.py       # MCP Inspector for manual tool testing
+```
+
+## License
+
+MIT
