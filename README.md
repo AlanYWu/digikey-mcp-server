@@ -20,6 +20,8 @@ You need a DigiKey API Client ID/Secret before this server can make live calls.
 3. When ready for real data, create a **Production** app for the same product from your Organization's Production Apps page. Approval isn't instant, so budget time for review before switching over.
 4. Copy the Client ID and Client Secret from the app page.
 
+For a full step-by-step walkthrough (exact clicks/URLs, troubleshooting, and how the access-token refresh works under the hood), see [docs/GETTING_CREDENTIALS.md](docs/GETTING_CREDENTIALS.md).
+
 ## Install
 
 ```bash
