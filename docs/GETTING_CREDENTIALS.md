@@ -2,22 +2,22 @@
 
 This server needs a **Client ID** and **Client Secret** from DigiKey before any tool can make a real call. You only do this setup once; the server itself handles fetching short-lived access tokens automatically on every call (see [How the token flow works](#how-the-token-flow-works) below).
 
-## 1. Create an account and an Organization
+## 1. Create an account
 
-1. Go to [developer.digikey.com](https://developer.digikey.com) and sign in (or create an account) with your regular DigiKey account.
-2. Go to [developer.digikey.com/teams](https://developer.digikey.com/teams) and create an **Organization** (or join an existing one). An Organization is required before you can create apps — a personal one with just your own account is fine.
+Go to [developer.digikey.com](https://developer.digikey.com) and sign in (or create a DK API Solutions account) with your regular DigiKey account. **You do not need an Organization for this step** — Sandbox apps are personal, tied to your individual developer account, not to an Organization. (Organizations are only relevant later, for Production apps — see step 4.)
 
 ## 2. Create a Sandbox app (start here)
 
-Sandbox apps are instant and self-service — no approval wait — so this is the right place to start, even if you eventually want production data.
+Sandbox apps are instant and self-service — no approval wait, and no Organization required — so this is the right place to start, even if you eventually want production data.
 
-1. From your Organization page, go to **Sandbox Apps** → **Create App**.
-2. Give it any name (e.g. "digikey-mcp-server").
-3. Under **APIs**, select **Product Information V4** (this is the only API this server uses — you do not need Order Support, Cart, Barcode, etc.).
-4. Save/create the app. You'll land on the app's detail page.
-5. Copy the **Client ID** and **Client Secret** shown there.
+1. Click the dropdown under your name in the top-right corner of the portal.
+2. Select **Apps**.
+3. Click **Create Sandbox App**.
+4. Give it any name (e.g. "digikey-mcp-server") and select **Product Information V4** as the API product (this is the only API this server uses — you do not need Order Support, Cart, Barcode, etc.).
+5. Click **Add sandbox app**.
+6. Copy the **Client ID** and **Client Secret** shown on the app's page.
 
-Note: sandbox responses are structurally correct (same JSON shape as production) but the actual prices/stock numbers are not real — it's for verifying the plumbing works, not for real BOM pricing.
+Note: sandbox responses are structurally correct (same JSON shape as production) but the actual prices/stock numbers are not real — it's for verifying the plumbing works, not for real BOM pricing. Sandbox apps are visible only to you, not shared with your Organization.
 
 ## 3. Fill in your `.env`
 
@@ -45,11 +45,14 @@ uv run mcp dev src/digikey_mcp/server.py
 
 ## 4. When you're ready for real data: create a Production app
 
-1. From your Organization page, go to **Production Apps** → **Create App**.
-2. Select **Product Information V4** again.
-3. Fill in the requested details about how you'll use the API (a short description like "personal MCP tool for checking component pricing/stock" is fine).
-4. Submit. **This is not instant** — DigiKey doesn't publish a guaranteed turnaround for review, so expect to wait before the app is approved.
-5. Once approved, copy that app's Client ID/Secret into `.env` and set `DIGIKEY_ENV=production`.
+Unlike Sandbox apps, Production apps belong to an **Organization** and are shared with everyone in it (a personal Organization with just your own account is fine if you're not part of a team).
+
+1. If you don't already have one, go to [developer.digikey.com/teams](https://developer.digikey.com/teams) and create an Organization (or join an existing one).
+2. From your Organization's page, go to the **Production Apps** tab → **Create App**.
+3. Select **Product Information V4** again.
+4. Fill in the requested details about how you'll use the API (a short description like "personal MCP tool for checking component pricing/stock" is fine).
+5. Submit. **This is not instant** — DigiKey doesn't publish a guaranteed turnaround for review, so expect to wait before the app is approved.
+6. Once approved, copy that app's Client ID/Secret into `.env` and set `DIGIKEY_ENV=production`.
 
 ## How the token flow works
 

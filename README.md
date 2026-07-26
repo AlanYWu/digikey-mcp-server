@@ -15,10 +15,9 @@ DigiKey's Product Information API v4 has **no native batch endpoint**. `get_bom_
 
 You need a DigiKey API Client ID/Secret before this server can make live calls.
 
-1. Create or join an Organization at [developer.digikey.com/teams](https://developer.digikey.com/teams).
-2. Create a **Sandbox** app for the "Product Information V4" product — this is instant and self-service, and is the recommended way to develop/test (sandbox data is structurally correct but not real pricing/stock).
-3. When ready for real data, create a **Production** app for the same product from your Organization's Production Apps page. Approval isn't instant, so budget time for review before switching over.
-4. Copy the Client ID and Client Secret from the app page.
+1. Sign in at [developer.digikey.com](https://developer.digikey.com), then from the account dropdown (top right) go to **Apps** → **Create Sandbox App** for the "Product Information V4" product. No Organization needed, instant, self-service — sandbox data is structurally correct but not real pricing/stock.
+2. When ready for real data, create or join an Organization at [developer.digikey.com/teams](https://developer.digikey.com/teams) and create a **Production** app for the same product from the Organization's Production Apps tab. Approval isn't instant, so budget time for review before switching over.
+3. Copy the Client ID and Client Secret from the app page.
 
 For a full step-by-step walkthrough (exact clicks/URLs, troubleshooting, and how the access-token refresh works under the hood), see [docs/GETTING_CREDENTIALS.md](docs/GETTING_CREDENTIALS.md).
 
