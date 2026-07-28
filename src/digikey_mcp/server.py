@@ -100,9 +100,31 @@ async def get_bom_pricing_and_stock(
     }
 
 
+def _product_access_hint(exc: DigiKeyApiError, env: str) -> str | None:
+    if exc.status_code != 403:
+        return None
+    if env == "sandbox":
+        return (
+            "Sandbox does not serve product endpoints to client_credentials (2-legged "
+            "OAuth) tokens. This is a known DigiKey defect with no fix ETA, not a "
+            "problem with your app. Set DIGIKEY_ENV=production and use a Production "
+            "app's credentials. See docs/GETTING_CREDENTIALS.md."
+        )
+    return (
+        "The token is valid but this app is not entitled to Product Information V4. "
+        "Add that API product to the app in the DigiKey developer portal."
+    )
+
+
 @mcp.tool()
 async def check_auth_status() -> dict[str, Any]:
-    """Check whether DigiKey API credentials are configured and working."""
+    """Check whether DigiKey API credentials are configured and actually usable.
+
+    Makes one real product API call, which counts against the daily quota. This is
+    deliberate: a successful token fetch does not prove the product endpoints are
+    reachable, since DigiKey can issue a valid token and then reject every product
+    request with a 403.
+    """
     config = DigiKeyConfig.from_env()
     if not config.is_configured:
         return {
@@ -111,12 +133,29 @@ async def check_auth_status() -> dict[str, Any]:
             "See README.md for how to register a DigiKey developer app.",
         }
 
+    status: dict[str, Any] = {"configured": True, "env": config.env}
     client = _get_client()
+
     try:
         await client.verify_auth()
-        return {"configured": True, "env": config.env, "token_fetch": "ok"}
+        status["token_fetch"] = "ok"
     except DigiKeyAuthError as exc:
-        return {"configured": True, "env": config.env, "token_fetch": "failed", "error": str(exc)}
+        return {**status, "token_fetch": "failed", "product_access": "not_checked", "error": str(exc)}
+
+    try:
+        await client.verify_product_access()
+        status["product_access"] = "ok"
+    except DigiKeyApiError as exc:
+        status["product_access"] = "failed"
+        status["error"] = str(exc)
+        hint = _product_access_hint(exc, config.env)
+        if hint:
+            status["hint"] = hint
+    except DigiKeyAuthError as exc:
+        status["product_access"] = "failed"
+        status["error"] = str(exc)
+
+    return status
 
 
 def main() -> None:

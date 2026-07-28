@@ -41,7 +41,7 @@ Then verify it works:
 uv run mcp dev src/digikey_mcp/server.py
 ```
 
-...and call the `check_auth_status` tool from the Inspector, or register the server with your MCP client (see the main [README](../README.md#register-with-an-mcp-client)) and ask it to check auth status. It should report `"configured": true, "token_fetch": "ok"`.
+...and call the `check_auth_status` tool from the Inspector, or register the server with your MCP client (see the main [README](../README.md#register-with-an-mcp-client)) and ask it to check auth status. It should report `"token_fetch": "ok"` **and** `"product_access": "ok"`. The second one is what proves the entitlement is live; a token can be valid while every product call is rejected.
 
 ## Why not Sandbox?
 
@@ -76,4 +76,4 @@ So the Client ID/Secret in your `.env` are the only thing you ever handle by han
 - **`token_fetch: failed`** — Client ID/Secret are set but wrong, or you're pointed at the wrong environment (e.g. a sandbox app's credentials with `DIGIKEY_ENV=production`, or vice versa — sandbox and production credentials are not interchangeable).
 - **403 on a product call but auth succeeds** — if `DIGIKEY_ENV=sandbox`, this is the known DigiKey Sandbox defect described in [Why not Sandbox?](#why-not-sandbox); switch to a Production app. On production, it means your app was created without the "Product Information V4" API selected — edit the app in the developer portal to add it.
 
-Note that `check_auth_status` only exercises the token endpoint, so it reports `token_fetch: ok` even when product calls are 403ing. A green auth check does not by itself prove the product endpoints are reachable.
+`check_auth_status` reports both `token_fetch` and `product_access`, because those can disagree: DigiKey will issue a valid token and then reject every product call. Only `product_access: ok` means the server actually works. The check spends one request from the daily quota to make that real call, and adds a `hint` field explaining the likely cause when product access fails.

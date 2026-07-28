@@ -14,7 +14,9 @@ class DigiKeyNotFoundError(RuntimeError):
 
 
 class DigiKeyApiError(RuntimeError):
-    pass
+    def __init__(self, message: str, status_code: int | None = None):
+        super().__init__(message)
+        self.status_code = status_code
 
 
 class DigiKeyClient:
@@ -30,6 +32,20 @@ class DigiKeyClient:
     async def verify_auth(self) -> None:
         """Fetches a token to confirm credentials work, without hitting a product endpoint."""
         await self._auth.get_token(self._http)
+
+    async def verify_product_access(self) -> None:
+        """Issues the smallest possible product query to confirm the app's entitlement
+        is actually honored.
+
+        A successful token fetch does not imply this. DigiKey's sandbox mints valid
+        client_credentials tokens and then 403s every product endpoint, so checking
+        auth alone reports healthy while nothing works.
+        """
+        await self._request(
+            "POST",
+            "/products/v4/search/keyword",
+            json={"Keywords": "LM358", "Limit": 1, "Offset": 0},
+        )
 
     async def _headers(self) -> dict[str, str]:
         token = await self._auth.get_token(self._http)
@@ -56,7 +72,8 @@ class DigiKeyClient:
             raise DigiKeyNotFoundError(f"No product found for {path}")
         if response.status_code >= 400:
             raise DigiKeyApiError(
-                f"DigiKey API error {response.status_code} for {path}: {response.text}"
+                f"DigiKey API error {response.status_code} for {path}: {response.text}",
+                status_code=response.status_code,
             )
         return response.json()
 

@@ -1,7 +1,8 @@
 import pytest
 
 from digikey_mcp import server
-from digikey_mcp.client import DigiKeyNotFoundError
+from digikey_mcp.auth import DigiKeyAuthError
+from digikey_mcp.client import DigiKeyApiError, DigiKeyNotFoundError
 
 
 class FakeRateLimiter:
@@ -28,6 +29,9 @@ class FakeClient:
         return {"digikey_part_number": part_number, "quantity_available": 42}
 
     async def verify_auth(self):
+        return None
+
+    async def verify_product_access(self):
         return None
 
 
@@ -75,3 +79,49 @@ async def test_check_auth_status_configured(fake_client, monkeypatch):
     result = await server.check_auth_status()
     assert result["configured"] is True
     assert result["token_fetch"] == "ok"
+    assert result["product_access"] == "ok"
+
+
+async def test_check_auth_status_reports_403_despite_valid_token(fake_client, monkeypatch):
+    """The failure mode this tool exists to catch: token fetch succeeds while every
+    product call is rejected."""
+
+    async def forbidden():
+        raise DigiKeyApiError("DigiKey API error 403 for /products/v4/search/keyword", 403)
+
+    monkeypatch.setattr(fake_client, "verify_product_access", forbidden)
+    monkeypatch.setenv("DIGIKEY_CLIENT_ID", "id")
+    monkeypatch.setenv("DIGIKEY_CLIENT_SECRET", "secret")
+    monkeypatch.setenv("DIGIKEY_ENV", "sandbox")
+
+    result = await server.check_auth_status()
+    assert result["token_fetch"] == "ok"
+    assert result["product_access"] == "failed"
+    assert "known DigiKey defect" in result["hint"]
+
+
+async def test_check_auth_status_403_on_production_blames_entitlement(fake_client, monkeypatch):
+    async def forbidden():
+        raise DigiKeyApiError("DigiKey API error 403 for /products/v4/search/keyword", 403)
+
+    monkeypatch.setattr(fake_client, "verify_product_access", forbidden)
+    monkeypatch.setenv("DIGIKEY_CLIENT_ID", "id")
+    monkeypatch.setenv("DIGIKEY_CLIENT_SECRET", "secret")
+    monkeypatch.setenv("DIGIKEY_ENV", "production")
+
+    result = await server.check_auth_status()
+    assert result["product_access"] == "failed"
+    assert "not entitled to Product Information V4" in result["hint"]
+
+
+async def test_check_auth_status_skips_product_check_when_token_fails(fake_client, monkeypatch):
+    async def bad_token():
+        raise DigiKeyAuthError("Token request failed (401)")
+
+    monkeypatch.setattr(fake_client, "verify_auth", bad_token)
+    monkeypatch.setenv("DIGIKEY_CLIENT_ID", "id")
+    monkeypatch.setenv("DIGIKEY_CLIENT_SECRET", "secret")
+
+    result = await server.check_auth_status()
+    assert result["token_fetch"] == "failed"
+    assert result["product_access"] == "not_checked"

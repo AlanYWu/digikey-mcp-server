@@ -7,7 +7,7 @@ A standard [MCP](https://modelcontextprotocol.io) server for searching DigiKey's
 - `search_products` — keyword or part-number search across DigiKey's catalog.
 - `get_product_details` — full spec sheet for one part: parameters, datasheet URL, price breaks, stock by package type.
 - `get_bom_pricing_and_stock` — batch price/stock lookup for a list of part numbers (for BOM checking).
-- `check_auth_status` — diagnostic tool: are credentials set, and does a token fetch currently succeed?
+- `check_auth_status` — diagnostic tool: are credentials set, does a token fetch succeed, and is the app's entitlement actually honored? Spends one request from the daily quota on a real product call, since a valid token does not guarantee product access.
 
 DigiKey's Product Information API v4 has **no native batch endpoint**. `get_bom_pricing_and_stock` loops one API call per part number, respecting DigiKey's rate limit (120 requests/minute, 1,000/day) and reporting how much of that daily quota it used.
 
