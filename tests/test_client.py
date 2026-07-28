@@ -33,15 +33,30 @@ async def test_search_keyword_parses_results():
                 "ProductsCount": 1,
                 "Products": [
                     {
-                        "DigiKeyProductNumber": "DK-1",
                         "ManufacturerProductNumber": "MFR-1",
                         "Manufacturer": {"Name": "Acme"},
                         "Description": {"ProductDescription": "A resistor"},
                         "DatasheetUrl": "http://example.com/ds.pdf",
                         "ProductUrl": "http://example.com/product",
                         "QuantityAvailable": 500,
+                        "UnitPrice": 0.25,
+                        # Reel first, mirroring live responses: its 2500-piece ladder
+                        # must not be mistaken for the single-unit price.
                         "ProductVariations": [
-                            {"StandardPricing": [{"BreakQuantity": 1, "UnitPrice": 0.1, "TotalPrice": 0.1}]}
+                            {
+                                "DigiKeyProductNumber": "DK-1-TR",
+                                "PackageType": {"Name": "Tape & Reel (TR)"},
+                                "StandardPricing": [
+                                    {"BreakQuantity": 2500, "UnitPrice": 0.05, "TotalPrice": 125.0}
+                                ],
+                            },
+                            {
+                                "DigiKeyProductNumber": "DK-1-CT",
+                                "PackageType": {"Name": "Cut Tape (CT)"},
+                                "StandardPricing": [
+                                    {"BreakQuantity": 1, "UnitPrice": 0.25, "TotalPrice": 0.25}
+                                ],
+                            },
                         ],
                     }
                 ],
@@ -56,9 +71,9 @@ async def test_search_keyword_parses_results():
 
     assert result["product_count"] == 1
     product = result["products"][0]
-    assert product["digikey_part_number"] == "DK-1"
+    assert product["digikey_part_number"] == "DK-1-TR"
     assert product["manufacturer"] == "Acme"
-    assert product["unit_price"] == 0.1
+    assert product["unit_price"] == 0.25
     assert product["quantity_available"] == 500
 
 
@@ -71,7 +86,6 @@ async def test_get_product_details_parses_variations_and_parameters():
             200,
             json={
                 "Product": {
-                    "DigiKeyProductNumber": "DK-1",
                     "ManufacturerProductNumber": "MFR-1",
                     "Manufacturer": {"Name": "Acme"},
                     "Description": {"ProductDescription": "A resistor", "DetailedDescription": "1k ohm"},
@@ -79,11 +93,14 @@ async def test_get_product_details_parses_variations_and_parameters():
                     "ProductUrl": "http://example.com/product",
                     "Category": {"Name": "Resistors"},
                     "QuantityAvailable": 500,
+                    "UnitPrice": 0.1,
                     "Parameters": [{"ParameterText": "Resistance", "ValueText": "1k Ohm"}],
                     "ProductVariations": [
                         {
+                            "DigiKeyProductNumber": "DK-1-CT",
                             "PackageType": {"Name": "Cut Tape"},
                             "QuantityAvailableforPackageType": 200,
+                            "MinimumOrderQuantity": 1,
                             "StandardPricing": [
                                 {"BreakQuantity": 1, "UnitPrice": 0.1, "TotalPrice": 0.1}
                             ],
@@ -99,11 +116,84 @@ async def test_get_product_details_parses_variations_and_parameters():
     finally:
         await client.aclose()
 
+    assert result["digikey_part_number"] == "DK-1-CT"
     assert result["category"] == "Resistors"
     assert result["parameters"] == [{"name": "Resistance", "value": "1k Ohm"}]
     assert result["price_breaks"] == [{"quantity": 1, "unit_price": 0.1, "total_price": 0.1}]
+    assert result["variations"][0]["digikey_part_number"] == "DK-1-CT"
     assert result["variations"][0]["package_type"] == "Cut Tape"
     assert result["variations"][0]["quantity_available"] == 200
+
+
+async def test_get_pricing_parses_product_pricings_envelope():
+    """The /pricing response has no `Product` wrapper and nulls its product-level
+    QuantityAvailable, so stock has to come from the package-type variations."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/v1/oauth2/token":
+            return httpx.Response(200, json=TOKEN_RESPONSE)
+        assert request.url.path == "/products/v4/search/DK-1/pricing"
+        return httpx.Response(
+            200,
+            json={
+                "ProductsCount": 1,
+                "ProductPricings": [
+                    {
+                        "ManufacturerProductNumber": "MFR-1",
+                        "Manufacturer": {"Name": "Acme"},
+                        "Description": {"ProductDescription": "A resistor"},
+                        "QuantityAvailable": None,
+                        "ProductVariations": [
+                            {
+                                "DigiKeyProductNumber": "DK-1-CT",
+                                "QuantityAvailableforPackageType": 200,
+                                "PackageType": {"Name": "Cut Tape"},
+                                "StandardPricing": [
+                                    {"BreakQuantity": 1, "UnitPrice": 0.25, "TotalPrice": 0.25},
+                                    {"BreakQuantity": 10, "UnitPrice": 0.17, "TotalPrice": 1.7},
+                                ],
+                            },
+                            {
+                                "DigiKeyProductNumber": "DK-1-TR",
+                                "QuantityAvailableforPackageType": 5000,
+                                "PackageType": {"Name": "Tape & Reel (TR)"},
+                                "StandardPricing": [
+                                    {"BreakQuantity": 2500, "UnitPrice": 0.05, "TotalPrice": 125.0}
+                                ],
+                            },
+                        ],
+                    }
+                ],
+            },
+        )
+
+    client = make_client(handler)
+    try:
+        result = await client.get_pricing("DK-1")
+    finally:
+        await client.aclose()
+
+    assert result["digikey_part_number"] == "DK-1-CT"
+    assert result["manufacturer_part_number"] == "MFR-1"
+    assert result["quantity_available"] == 5000
+    assert result["unit_price"] == 0.25
+    assert result["price_breaks"][0] == {"quantity": 1, "unit_price": 0.25, "total_price": 0.25}
+
+
+async def test_get_pricing_handles_empty_match():
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/v1/oauth2/token":
+            return httpx.Response(200, json=TOKEN_RESPONSE)
+        return httpx.Response(200, json={"ProductsCount": 0, "ProductPricings": []})
+
+    client = make_client(handler)
+    try:
+        result = await client.get_pricing("NOPE")
+    finally:
+        await client.aclose()
+
+    assert result["digikey_part_number"] is None
+    assert result["price_breaks"] == []
 
 
 async def test_get_product_details_not_found_raises():
