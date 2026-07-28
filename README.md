@@ -15,8 +15,10 @@ DigiKey's Product Information API v4 has **no native batch endpoint**. `get_bom_
 
 You need a DigiKey API Client ID/Secret before this server can make live calls.
 
-1. Sign in at [developer.digikey.com](https://developer.digikey.com), then from the account dropdown (top right) go to **Apps** → **Create Sandbox App** for the "Product Information V4" product. No Organization needed, instant, self-service — sandbox data is structurally correct but not real pricing/stock.
-2. When ready for real data, create or join an Organization at [developer.digikey.com/teams](https://developer.digikey.com/teams) and create a **Production** app for the same product from the Organization's Production Apps tab. Approval isn't instant, so budget time for review before switching over.
+It must be a **Production** app. DigiKey's Sandbox environment currently returns 403 on all product endpoints for `client_credentials` (2-legged OAuth) tokens — a known DigiKey-side defect with no fix ETA, confirmed by their API Support on 2026-07-27. Details in [docs/GETTING_CREDENTIALS.md](docs/GETTING_CREDENTIALS.md#why-not-sandbox).
+
+1. Sign in at [developer.digikey.com](https://developer.digikey.com), then create or join an Organization at [developer.digikey.com/teams](https://developer.digikey.com/teams).
+2. From the Organization's **Production Apps** tab → **Create App**, selecting the "Product Information V4" product. Approval isn't instant, so budget time for review.
 3. Copy the Client ID and Client Secret from the app page.
 
 For a full step-by-step walkthrough (exact clicks/URLs, troubleshooting, and how the access-token refresh works under the hood), see [docs/GETTING_CREDENTIALS.md](docs/GETTING_CREDENTIALS.md).
@@ -38,7 +40,7 @@ Set these in `.env` (or your MCP client's env config):
 |---|---|---|
 | `DIGIKEY_CLIENT_ID` | — | required |
 | `DIGIKEY_CLIENT_SECRET` | — | required |
-| `DIGIKEY_ENV` | `sandbox` | `sandbox` or `production` |
+| `DIGIKEY_ENV` | `production` | `production` or `sandbox`; sandbox is currently broken for this server's auth flow (see above) |
 | `DIGIKEY_LOCALE_SITE` | `US` | |
 | `DIGIKEY_LOCALE_LANGUAGE` | `en` | |
 | `DIGIKEY_LOCALE_CURRENCY` | `USD` | |
@@ -64,7 +66,7 @@ Add to `claude_desktop_config.json` (macOS: `~/Library/Application Support/Claud
       "env": {
         "DIGIKEY_CLIENT_ID": "...",
         "DIGIKEY_CLIENT_SECRET": "...",
-        "DIGIKEY_ENV": "sandbox"
+        "DIGIKEY_ENV": "production"
       }
     }
   }
@@ -79,7 +81,7 @@ Add to `~/.codex/config.toml`:
 [mcp_servers.digikey]
 command = "uv"
 args = ["run", "--directory", "/path/to/digikey-mcp-server", "digikey-mcp-server"]
-env = { DIGIKEY_CLIENT_ID = "...", DIGIKEY_CLIENT_SECRET = "...", DIGIKEY_ENV = "sandbox" }
+env = { DIGIKEY_CLIENT_ID = "...", DIGIKEY_CLIENT_SECRET = "...", DIGIKEY_ENV = "production" }
 ```
 
 ## Rate limits
@@ -89,7 +91,7 @@ DigiKey's Product Information API allows **120 requests/minute** and **1,000 req
 ## Troubleshooting
 
 - **401 Unauthorized** — Client ID/Secret missing or invalid; run `check_auth_status`.
-- **403 Forbidden** — your app isn't entitled to the "Product Information" product; check the app's product list in the developer portal.
+- **403 Forbidden** — on sandbox, this is the known DigiKey defect described above; switch to a production app. On production, your app isn't entitled to the "Product Information" product; check the app's product list in the developer portal.
 - **429 Too Many Requests** — rate limit hit; the client backs off using the `Retry-After` header automatically, but sustained high volume will still exhaust the daily quota.
 
 ## Development

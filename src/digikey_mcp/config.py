@@ -20,7 +20,7 @@ class DigiKeyConfig:
 
     @property
     def base_url(self) -> str:
-        return _PRODUCTION_BASE_URL if self.env == "production" else _SANDBOX_BASE_URL
+        return _SANDBOX_BASE_URL if self.env == "sandbox" else _PRODUCTION_BASE_URL
 
     @property
     def is_configured(self) -> bool:
@@ -31,7 +31,10 @@ class DigiKeyConfig:
         return cls(
             client_id=os.environ.get("DIGIKEY_CLIENT_ID", ""),
             client_secret=os.environ.get("DIGIKEY_CLIENT_SECRET", ""),
-            env=os.environ.get("DIGIKEY_ENV", "sandbox").strip().lower(),
+            # Defaults to production: DigiKey's sandbox does not currently serve
+            # product endpoints to client_credentials tokens (confirmed broken by
+            # DigiKey API Support, 2026-07-27, no fix ETA). See docs/GETTING_CREDENTIALS.md.
+            env=os.environ.get("DIGIKEY_ENV", "production").strip().lower(),
             locale_site=os.environ.get("DIGIKEY_LOCALE_SITE", "US"),
             locale_language=os.environ.get("DIGIKEY_LOCALE_LANGUAGE", "en"),
             locale_currency=os.environ.get("DIGIKEY_LOCALE_CURRENCY", "USD"),
